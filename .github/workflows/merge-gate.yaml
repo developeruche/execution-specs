@@ -1,0 +1,42 @@
+name: Merge Gate
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-gate:
+    name: Merge Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Wait for all checks to pass
+        run: |
+          for i in $(seq 1 120); do
+            checks=$(gh pr checks "${{ github.event.pull_request.number }}" \
+              --repo "${{ github.repository }}" 2>&1) || true
+
+            # Remove our own check
+            checks=$(echo "$checks" | grep -v "Merge Gate" || true)
+
+            if echo "$checks" | grep -q "fail"; then
+              echo "Failed checks:"
+              echo "$checks" | grep "fail"
+              exit 1
+            fi
+
+            if [ -n "$checks" ] && ! echo "$checks" | grep -q "pending\|queued\|in_progress"; then
+              echo "All checks passed"
+              exit 0
+            fi
+
+            echo "Waiting for checks... (attempt $i/120)"
+            sleep 60
+          done
+          echo "Timed out"
+          exit 1
