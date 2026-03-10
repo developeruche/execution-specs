@@ -2,41 +2,95 @@ name: Merge Gate
 
 on:
   pull_request:
+  workflow_run:
+    workflows:
+      - Benchmarking
+      - Python Specification
+      - Test mkdocs documentation
+      - Test checklist consistency
+      - Hive Consume
+      - render
+    types: [completed]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
+
+permissions:
+  statuses: write
 
 jobs:
   merge-gate:
     name: Merge Gate
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event.workflow_run.event == 'pull_request'
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Wait for all checks to pass
+      - name: Resolve PR
+        id: pr
         run: |
-          for i in $(seq 1 120); do
-            checks=$(gh pr checks "${{ github.event.pull_request.number }}" \
-              --repo "${{ github.repository }}" 2>&1) || true
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "number=${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+            echo "sha=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
-            # Remove our own check
-            checks=$(echo "$checks" | grep -v "Merge Gate" || true)
+          SHA="${{ github.event.workflow_run.head_sha }}"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
-            if echo "$checks" | grep -q "fail"; then
-              echo "Failed checks:"
-              echo "$checks" | grep "fail"
-              exit 1
-            fi
+          NUMBER=$(echo '${{ toJson(github.event.workflow_run.pull_requests) }}' \
+            | jq -r '.[0].number // empty')
 
-            if [ -n "$checks" ] && ! echo "$checks" | grep -q "pending\|queued\|in_progress"; then
-              echo "All checks passed"
-              exit 0
-            fi
+          if [ -z "$NUMBER" ]; then
+            NUMBER=$(gh pr list --repo "${{ github.repository }}" --state open \
+              --json number,headRefOid \
+              --jq ".[] | select(.headRefOid == \"$SHA\") | .number" \
+              | head -1)
+          fi
 
-            echo "Waiting for checks... (attempt $i/120)"
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Evaluate checks
+        if: steps.pr.outputs.number != ''
+        run: |
+          PR="${{ steps.pr.outputs.number }}"
+          SHA="${{ steps.pr.outputs.sha }}"
+          REPO="${{ github.repository }}"
+
+          echo "Evaluating PR #${PR} (${SHA})"
+
+          # On initial PR event, set pending and wait for other checks
+          # to register before evaluating
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            gh api "repos/${REPO}/statuses/${SHA}" \
+              -f state=pending \
+              -f context="Merge Gate" \
+              -f description="Waiting for checks"
             sleep 60
-          done
-          echo "Timed out"
-          exit 1
+          fi
+
+          checks=$(gh pr checks "$PR" --repo "$REPO" 2>&1) || true
+          filtered=$(echo "$checks" | grep -v "Merge Gate" || true)
+
+          if [ -z "$filtered" ]; then
+            state=success
+            desc="No checks to gate"
+          elif echo "$filtered" | grep -q "fail"; then
+            state=failure
+            desc="Some checks failed"
+          elif echo "$filtered" | grep -qE "pending|queued|in_progress"; then
+            state=pending
+            desc="Waiting for checks to complete"
+          else
+            state=success
+            desc="All checks passed"
+          fi
+
+          echo "Setting Merge Gate: $state ($desc)"
+          gh api "repos/${REPO}/statuses/${SHA}" \
+            -f state="$state" \
+            -f context="Merge Gate" \
+            -f description="$desc"
