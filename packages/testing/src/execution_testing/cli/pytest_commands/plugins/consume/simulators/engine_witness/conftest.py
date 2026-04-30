@@ -92,11 +92,13 @@ def engine_witness_rpc(
     client: Client, client_exception_mapper: ExceptionMapper | None
 ) -> EngineWitnessRPC:
     """Provide a REST client for POST /new-payload-with-witness."""
+    import sys
+    ip = "127.0.0.1" if sys.platform == "darwin" else client.ip
     if client_exception_mapper:
         return EngineWitnessRPC(
-            f"http://{client.ip}:8551",
+            f"http://{ip}:8551",
             response_validation_context={
                 "exception_mapper": client_exception_mapper,
             },
         )
-    return EngineWitnessRPC(f"http://{client.ip}:8551")
+    return EngineWitnessRPC(f"http://{ip}:8551")

@@ -1378,7 +1378,7 @@ class EngineWitnessRPC(BaseJwtRPC):
     is inherited from `BaseJwtRPC`.
     """
 
-    path: ClassVar[str] = "/new-payload-with-witness"
+    path: ClassVar[str] = "/new-payload-with-witness-v4"
     default_timeout: ClassVar[int] = 8
 
     def new_payload_with_witness(

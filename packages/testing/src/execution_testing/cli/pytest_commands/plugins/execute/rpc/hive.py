@@ -395,7 +395,9 @@ def client(
 @pytest.fixture(scope="session")
 def engine_rpc(client: Client) -> EngineRPC | None:
     """Return the engine RPC client."""
-    return EngineRPC(f"http://{client.ip}:8551")
+    import sys
+    ip = "127.0.0.1" if sys.platform == "darwin" else client.ip
+    return EngineRPC(f"http://{ip}:8551")
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -409,13 +411,15 @@ def eth_rpc(
     use_testing_build_block: bool,
 ) -> EthRPC:
     """Initialize ethereum RPC client for the execution client under test."""
+    import sys
+    ip = "127.0.0.1" if sys.platform == "darwin" else client.ip
     get_payload_wait_time = request.config.getoption("get_payload_wait_time")
     tx_wait_timeout = request.config.getoption("tx_wait_timeout")
     testing_rpc = None
     if use_testing_build_block:
-        testing_rpc = TestingRPC(f"http://{client.ip}:8545")
+        testing_rpc = TestingRPC(f"http://{ip}:8545")
     return ChainBuilderEthRPC(
-        rpc_endpoint=f"http://{client.ip}:8545",
+        rpc_endpoint=f"http://{ip}:8545",
         fork=session_fork,
         engine_rpc=engine_rpc,
         session_temp_folder=session_temp_folder,

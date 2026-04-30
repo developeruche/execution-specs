@@ -130,7 +130,7 @@ def test_blockchain_via_engine_witness(
                 f"Payload {i + 1}"
             ) as payload_timing:
                 timing_label = (
-                    "POST /new-payload-with-witness"
+                    "POST /new-payload-with-witness-v4"
                     if use_ssz_transport
                     else f"engine_newPayloadWithWitnessV"
                     f"{payload.new_payload_version}"

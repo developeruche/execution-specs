@@ -21,8 +21,9 @@ from ..consume import FixturesSource
 
 @pytest.fixture(scope="function")
 def eth_rpc(client: Client) -> EthRPC:
-    """Initialize ethereum RPC client for the execution client under test."""
-    return EthRPC(f"http://{client.ip}:8545")
+    import sys
+    ip = "127.0.0.1" if sys.platform == "darwin" else client.ip
+    return EthRPC(f"http://{ip}:8545")
 
 
 @pytest.fixture(scope="function")
@@ -34,6 +35,7 @@ def check_live_port(test_suite_name: str) -> Literal[8545, 8551]:
         "eels/consume-engine",
         "eels/consume-enginex",
         "eels/consume-sync",
+        "eels/consume-engine-witness",
     }:
         return 8551
     raise ValueError(

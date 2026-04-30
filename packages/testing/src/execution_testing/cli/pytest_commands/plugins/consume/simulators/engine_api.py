@@ -28,11 +28,13 @@ def engine_rpc(
         Configured EngineRPC instance for making Engine API calls.
 
     """
+    import sys
+    ip = "127.0.0.1" if sys.platform == "darwin" else client.ip
     if client_exception_mapper:
         return EngineRPC(
-            f"http://{client.ip}:8551",
+            f"http://{ip}:8551",
             response_validation_context={
                 "exception_mapper": client_exception_mapper,
             },
         )
-    return EngineRPC(f"http://{client.ip}:8551")
+    return EngineRPC(f"http://{ip}:8551")
